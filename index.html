@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metagame — LazyDanger's Elemental Vale</title>
+<meta name="description" content="A realistic-styled 3D elemental action-RPG in the browser. Explore the vale, talk to villagers, and master six elements.">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;background:#0b1622;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;color:#fff}
+  #game{position:fixed;inset:0} canvas{display:block}
+  .panel{background:rgba(10,18,28,.62);border:1px solid rgba(255,255,255,.18);border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  #hud{position:fixed;left:18px;top:18px;padding:12px 14px;width:270px;z-index:5}
+  #hud .name{font-weight:800;letter-spacing:.04em;font-size:18px} #hud .sub{opacity:.8;font-size:12px;margin-bottom:9px}
+  .bar{height:14px;background:rgba(255,255,255,.16);border-radius:99px;overflow:hidden;margin:6px 0;position:relative}
+  .bar i{display:block;height:100%;border-radius:99px;transition:width .18s}
+  #hp i{background:linear-gradient(90deg,#e33,#ff7a59)} #st i{background:linear-gradient(90deg,#37c978,#b7e26b)} #xp i{background:linear-gradient(90deg,#7b5cff,#38c8ff)}
+  .bar span{position:absolute;inset:0;font-size:10px;font-weight:700;display:grid;place-items:center;text-shadow:0 1px 2px #000}
+  #quest{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:9px 16px;z-index:5;font-size:14px;text-align:center}
+  #minimapWrap{position:fixed;right:18px;top:18px;padding:8px;z-index:5;text-align:center;font-size:11px;letter-spacing:.12em}
+  #minimap{border-radius:10px;display:block}
+  #hotbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:9px;padding:10px;z-index:5}
+  .slot{width:66px;height:66px;border-radius:13px;border:2px solid rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.07);font-size:11px;font-weight:700;cursor:pointer;position:relative}
+  .slot b{font-size:24px;line-height:1}.slot small{opacity:.75}.slot.sel{border-color:#fff;transform:translateY(-5px);box-shadow:0 8px 22px rgba(0,0,0,.45)}
+  #prompt{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);padding:8px 14px;z-index:6;display:none;font-weight:700}
+  #dialogue{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);width:min(640px,92vw);padding:16px 18px;z-index:7;display:none}
+  #dialogue h3{margin:0 0 5px}#dialogue p{margin:0;line-height:1.5}#dialogue small{opacity:.75}
+  #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);padding:9px 16px;z-index:8;display:none;font-weight:700}
+  #cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;font-size:20px;text-shadow:0 1px 4px #000;opacity:.9}
+  #help{position:fixed;left:18px;bottom:18px;padding:10px 13px;z-index:5;font-size:12px;line-height:1.65;opacity:.94}
+  #settingsBtn{position:fixed;right:18px;bottom:18px;z-index:9;padding:10px 14px;color:#fff;cursor:pointer;font-weight:700}
+  #settings{position:fixed;right:18px;bottom:68px;width:270px;padding:16px;z-index:9;display:none}
+  #settings label{display:block;font-size:12px;margin:10px 0 3px}#settings input,#settings select{width:100%}
+  #start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,rgba(50,110,160,.35),rgba(3,8,15,.82));text-align:center;padding:20px}
+  #start .card{max-width:680px;padding:34px}#start h1{font-size:clamp(38px,7vw,72px);margin:0;letter-spacing:.02em}
+  #start h2{margin:4px 0 14px;color:#bfe3ff;font-weight:600}#start p{line-height:1.65;color:#e8f3ff}
+  #play{font-size:18px;font-weight:800;padding:14px 30px;border:0;border-radius:99px;background:linear-gradient(135deg,#ffb340,#ff6b4a);color:#221005;cursor:pointer;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+  #play:hover{filter:brightness(1.08)} .keys{font-size:13px;opacity:.9}
+  @media(max-width:760px){#help{display:none}#hud{width:205px}#quest{display:none}.slot{width:50px;height:56px}.slot b{font-size:19px}#minimapWrap{transform:scale(.78);transform-origin:top right}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="cross">+</div>
+
+<section id="hud" class="panel">
+  <div class="name">LazyDanger</div><div class="sub">Winged Elementalist · Level <span id="level">1</span></div>
+  <div class="bar" id="hp"><i></i><span></span></div>
+  <div class="bar" id="st"><i></i><span></span></div>
+  <div class="bar" id="xp"><i></i><span></span></div>
+</section>
+
+<div id="quest" class="panel">✦ Quest: shatter <b id="questCount">6</b> elemental crystals · Slimes defeated: <b id="slimeCount">0</b></div>
+<div id="minimapWrap" class="panel"><canvas id="minimap" width="168" height="168"></canvas>VALE MAP</div>
+<div id="toast" class="panel"></div>
+<div id="prompt" class="panel">[E] Talk</div>
+<section id="dialogue" class="panel"><h3 id="dlgName"></h3><p id="dlgText"></p><small>Press E to continue · Esc to close</small></section>
+
+<nav id="hotbar" class="panel" aria-label="Elemental hotbar"></nav>
+<div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>M</b> mute</div>
+
+<button id="settingsBtn" class="panel">⚙ Settings</button>
+<section id="settings" class="panel">
+  <b>Settings</b>
+  <label>Quality</label>
+  <select id="quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+  <label><input type="checkbox" id="mute" style="width:auto"> Mute all audio</label>
+  <label>Master</label><input type="range" id="volMaster" min="0" max="1" step="0.01" value="0.9">
+  <label>Music</label><input type="range" id="volMusic" min="0" max="1" step="0.01" value="0.45">
+  <label>SFX / Ambience</label><input type="range" id="volSfx" min="0" max="1" step="0.01" value="0.8">
+  <label>Voice</label><input type="range" id="volVoice" min="0" max="1" step="0.01" value="0.8">
+</section>
+
+<div id="start"><div class="card panel">
+  <h1>METAGAME</h1><h2>LazyDanger's Elemental Vale</h2>
+  <p>Explore a living 3D vale of villages, pine forests, a lake and mountain ruins.
+     Master <b>Nature, Water, Fire, Ice, Wind and Earth</b>, help the villagers,
+     shatter the six elemental crystals, and keep the slimes at bay.</p>
+  <p class="keys">WASD move · Shift sprint · Space jump · Drag to look · Click to cast · E to talk</p>
+  <button id="play">▶ Enter the Vale</button>
+  <p class="keys" id="loadMsg">Loading world…</p>
+</div></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
