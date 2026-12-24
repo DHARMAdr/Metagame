@@ -502,8 +502,11 @@ let warrior = null;
     toast('⚔️ Mythical Warrior ready, LazyDanger!', 2600);
   };
   const loader = new GLTFLoader();
-  fetch('assets/models/Mythical_Warrior_Web.glb.b64.txt')
-    .then(r => { if (!r.ok) throw new Error('no b64'); return r.text(); })
+  Promise.all([1, 2, 3, 4, 5, 6].map(i =>
+      fetch(`assets/models/warrior.part${i}.txt`).then(r => {
+        if (!r.ok) throw new Error('missing warrior part ' + i); return r.text();
+      })))
+    .then(parts => parts.join(''))
     .then(b64 => {
       const bin = atob(b64.trim());
       const bytes = new Uint8Array(bin.length);
