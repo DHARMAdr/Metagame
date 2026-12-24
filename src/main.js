@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ---------------- deterministic RNG + value noise ---------------- */
 let seed = 1337;
@@ -52,6 +56,13 @@ scene.fog = new THREE.Fog(0xc7dcee, 80, 260);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 }
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 600);
+// Subtle bloom for crystals, lanterns, gems and spell effects.
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.55, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+let useBloom = true;
 
 const sunDir = new THREE.Vector3(-0.55, 0.72, 0.35).normalize();
 const sun = new THREE.DirectionalLight(0xfff1d6, 3.1);
@@ -502,7 +513,7 @@ let warrior = null;
     toast('⚔️ Mythical Warrior ready, LazyDanger!', 2600);
   };
   const loader = new GLTFLoader();
-  Promise.all([1, 2, 3, 4, 5, 6].map(i =>
+  Promise.all(Array.from({length: 21}, (_, k) => k + 1).map(i =>
       fetch(`assets/models/warrior.part${i}.txt`).then(r => {
         if (!r.ok) throw new Error('missing warrior part ' + i); return r.text();
       })))
@@ -722,13 +733,15 @@ addEventListener('pointermove', e => {
   if (!dragging) return;
   const dx = e.clientX - lastPX, dy = e.clientY - lastPY;
   lastPX = e.clientX; lastPY = e.clientY; dragMoved += Math.abs(dx) + Math.abs(dy);
-  state.yaw -= dx * 0.0052;
-  state.pitch = clamp(state.pitch + dy * 0.004, -0.12, 1.15);
+  const sens = parseFloat($('sensitivity')?.value || 1);
+  state.yaw -= dx * 0.0052 * sens;
+  state.pitch = clamp(state.pitch + dy * 0.004 * sens, -0.12, 1.15);
 });
 addEventListener('wheel', e => state.dist = clamp(state.dist + Math.sign(e.deltaY) * 1.1, 5, 17));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
 });
 
 /* ---------------- touch controls (mobile / tablet) ----------------
@@ -753,7 +766,8 @@ const touch = { x: 0, y: 0, active: false, sprint: false, jump: false };
     const len = Math.hypot(dx, dy), max = r.width / 2 - 8;
     if (len > max) { dx *= max / len; dy *= max / len; }
     setKnob(dx, dy);
-    touch.x = dx / max; touch.y = dy / max;
+    const curve = v => Math.sign(v) * Math.pow(Math.abs(v), 1.35);
+    touch.x = curve(dx / max); touch.y = curve(dy / max);
     touch.active = Math.hypot(touch.x, touch.y) > 0.14;
   };
   base.addEventListener('pointerdown', e => { joyId = e.pointerId; base.setPointerCapture(joyId); joyMove(e); e.preventDefault(); });
@@ -791,6 +805,36 @@ const touch = { x: 0, y: 0, active: false, sprint: false, jump: false };
   const clearPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchDist = 0; };
   renderer.domElement.addEventListener('pointerup', clearPointer);
   renderer.domElement.addEventListener('pointercancel', clearPointer);
+}
+
+/* ---------------- gamepad (Xbox / PlayStation / generic) ----------------
+   Left stick move · right stick camera · A jump · B crouch · Y prone ·
+   X talk · RT attack · LB/RB switch element. */
+const pad = { x: 0, y: 0, active: false, prev: [] };
+addEventListener('gamepadconnected', e => toast(`🎮 Gamepad connected: ${e.gamepad.id.slice(0, 42)}`, 3200));
+addEventListener('gamepaddisconnected', () => { pad.active = false; toast('🎮 Gamepad disconnected', 1800); });
+function pollGamepad(dt) {
+  const gp = navigator.getGamepads?.() && [...navigator.getGamepads()].find(g => g && g.connected);
+  pad.active = false;
+  if (!gp || !state.started) return;
+  const dz = v => Math.abs(v) < 0.18 ? 0 : v;
+  pad.x = dz(gp.axes[0] || 0); pad.y = dz(gp.axes[1] || 0);
+  pad.active = Math.hypot(pad.x, pad.y) > 0.18;
+  const sens = parseFloat($('sensitivity')?.value || 1);
+  state.yaw -= dz(gp.axes[2] || 0) * dt * 2.4 * sens;
+  state.pitch = clamp(state.pitch + dz(gp.axes[3] || 0) * dt * 1.7 * sens, -0.12, 1.15);
+  const pressed = i => !!gp.buttons[i]?.pressed;
+  const tapped = i => pressed(i) && !pad.prev[i];
+  if (tapped(0)) touch.jump = true;              // A / Cross
+  if (tapped(1)) setPosture(1);                  // B / Circle
+  if (tapped(3)) setPosture(2);                  // Y / Triangle
+  if (tapped(2)) interact();                     // X / Square
+  if (pressed(7) && !pad.prev[7]) cast();        // RT / R2
+  if (tapped(4)) selectElement((state.element + 5) % 6); // LB
+  if (tapped(5)) selectElement((state.element + 1) % 6); // RB
+  touch.sprint = touch.sprint && !pressed(10);   // L3 click clears run toggle
+  if (tapped(10)) touch.sprint = !touch.sprint;
+  pad.prev = gp.buttons.map(b => b.pressed);
 }
 
 /* ---------------- casting + particles ---------------- */
@@ -882,15 +926,19 @@ $('settingsBtn').onclick = () => {
 };
 for (const id of ['volMaster', 'volMusic', 'volSfx', 'volVoice', 'mute'])
   $(id).addEventListener('input', () => AudioSys.applyVolumes());
-$('quality').addEventListener('change', e => {
-  const q = e.target.value;
+function applyQuality(q) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : q === 'medium' ? 1.75 : 2));
+  composer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : q === 'medium' ? 1.75 : 2));
+  useBloom = q !== 'low';
   const size = q === 'low' ? 1024 : q === 'medium' ? 2048 : 4096;
   if (sun.shadow.mapSize.x !== size) {
     sun.shadow.mapSize.set(size, size);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
-  toast(`Quality: ${q}`, 1400);
+}
+$('quality').addEventListener('change', e => {
+  if (e.target.value !== 'auto') applyQuality(e.target.value);
+  toast(`Quality: ${e.target.value}`, 1400);
 });
 $('play').onclick = () => {
   state.started = true;
@@ -944,7 +992,8 @@ function drawMinimap() {
 
 /* ---------------- main loop ---------------- */
 const clock = new THREE.Clock();
-let elapsed = 0, minimapTimer = 0;
+let elapsed = 0, minimapTimer = 0, fpsFrames = 0, fpsTime = 0, autoTier = 'medium';
+applyQuality(matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 
 function animate() {
@@ -955,6 +1004,7 @@ function animate() {
 
   /* --- player movement (camera-relative) --- */
   let speedNow = 0;
+  pollGamepad(dt);
   if (state.started && !dialogueOpen) {
     fwd.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
     right.set(-fwd.z, 0, fwd.x);
@@ -968,6 +1018,10 @@ function animate() {
       joyMag = Math.min(Math.hypot(touch.x, touch.y), 1);
       move.addScaledVector(fwd, -touch.y).addScaledVector(right, touch.x);
     }
+    if (pad.active) {
+      joyMag = Math.max(joyMag, Math.min(Math.hypot(pad.x, pad.y), 1));
+      move.addScaledVector(fwd, -pad.y).addScaledVector(right, pad.x);
+    }
     const sprinting = state.posture === 0 && ((keys.ShiftLeft || keys.ShiftRight) || touch.sprint || joyMag > 0.93)
       && state.stamina > 1 && move.lengthSq() > 0;
     if (move.lengthSq() > 0) {
@@ -975,7 +1029,9 @@ function animate() {
       speedNow = (sprinting ? 10.5 : 6.2) * (state.posture === 1 ? 0.55 : state.posture === 2 ? 0.3 : 1)
         * (joyMag && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD ? Math.max(joyMag, 0.35) : 1);
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 16);
-      pos.addScaledVector(move, speedNow * dt);
+      state.vel = state.vel || new THREE.Vector3();
+      state.vel.lerp(move.clone().multiplyScalar(speedNow), Math.min(1, dt * 10));
+      pos.addScaledVector(state.vel, dt);
       const targetRot = Math.atan2(move.x, move.z);
       let diff = targetRot - player.group.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -987,6 +1043,10 @@ function animate() {
         state.stepTimer = 0.42;
         AudioSys.step(Math.hypot(pos.x, pos.z) < 15 ? 'stone' : 'grass');
       }
+    }
+    if (move.lengthSq() === 0 && state.vel) { // glide to a stop
+      state.vel.multiplyScalar(Math.max(0, 1 - dt * 9));
+      if (state.vel.lengthSq() > 0.02) pos.addScaledVector(state.vel, dt);
     }
     if ((keys.Space || touch.jump) && state.grounded) {
       if (state.posture !== 0) setPosture(0); // jump button stands you up first
@@ -1045,8 +1105,13 @@ function animate() {
     Math.sin(state.pitch),
     Math.cos(state.yaw) * Math.cos(state.pitch)).multiplyScalar(state.dist));
   camPos.y = Math.max(camPos.y, terrainHeight(camPos.x, camPos.z) + 0.7);
-  camera.position.lerp(camPos, Math.min(1, dt * 9));
+  camera.position.lerp(camPos, 1 - Math.exp(-dt * 8));
   camera.lookAt(camTarget);
+  const targetFov = speedNow > 8 ? 63 : 58;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt * 4));
+    camera.updateProjectionMatrix();
+  }
   sun.position.copy(pos).addScaledVector(sunDir, 90);
   sun.target.position.copy(pos);
 
@@ -1152,9 +1217,19 @@ function animate() {
   const pollen = scene.getObjectByName('pollen');
   if (pollen) { pollen.rotation.y = elapsed * 0.012; pollen.position.y = Math.sin(elapsed * 0.5) * 0.35; }
 
+  // Auto quality: step down if the device struggles, up if it cruises.
+  if ($('quality').value === 'auto') {
+    fpsFrames++; fpsTime += dt;
+    if (fpsTime >= 3) {
+      const fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
+      const tiers = ['low', 'medium', 'high'], i = tiers.indexOf(autoTier);
+      if (fps < 38 && i > 0) { autoTier = tiers[i - 1]; applyQuality(autoTier); }
+      else if (fps > 57 && i < 2) { autoTier = tiers[i + 1]; applyQuality(autoTier); }
+    }
+  }
   minimapTimer -= dt;
   if (minimapTimer <= 0) { minimapTimer = 0.12; drawMinimap(); }
-  renderer.render(scene, camera);
+  if (useBloom) composer.render(); else renderer.render(scene, camera);
 }
 camera.position.set(0, 6, 20);
 animate();
