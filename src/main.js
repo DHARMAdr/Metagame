@@ -4,6 +4,7 @@
 // assets/models/ and enabled in assets/manifest.json — see docs/ASSETS.md.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* ---------------- deterministic RNG + value noise ---------------- */
 let seed = 1337;
@@ -34,17 +35,22 @@ const WATER_Y = -0.55;
 
 /* ---------------- renderer / scene / atmosphere ---------------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.2;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.getElementById('game').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xc7dcee, 70, 230);
+scene.fog = new THREE.Fog(0xc7dcee, 80, 260);
+// Image-based lighting so PBR materials get realistic reflections/ambient.
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+}
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 600);
 
 const sunDir = new THREE.Vector3(-0.55, 0.72, 0.35).normalize();
@@ -54,7 +60,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
 sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
-sun.shadow.camera.far = 220; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.camera.far = 220; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6; sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight(0xbfe0ff, 0x4a6b3a, 0.85));
 scene.add(new THREE.AmbientLight(0xffffff, 0.12));
@@ -111,15 +117,15 @@ const roofTex = canvasTexture(g => {
 const plasterTex = canvasTexture(g => { g.fillStyle = '#e9dcc3'; g.fillRect(0, 0, 256, 256); speckle(g, 2600, ['#dccdaa', '#f4ead2', '#cdbb96'], 5); }, 1);
 
 const MAT = {
-  wood: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 }),
+  wood: new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodTex, bumpScale: 0.6, roughness: 0.82, envMapIntensity: 0.45 }),
   darkWood: new THREE.MeshStandardMaterial({ map: woodTex, color: 0x9a7a5c, roughness: 0.9 }),
-  stone: new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.95 }),
-  roof: new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.9 }),
-  plaster: new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.92 }),
+  stone: new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 1.4, roughness: 0.94, envMapIntensity: 0.4 }),
+  roof: new THREE.MeshStandardMaterial({ map: roofTex, bumpMap: roofTex, bumpScale: 1.1, roughness: 0.88, envMapIntensity: 0.45 }),
+  plaster: new THREE.MeshStandardMaterial({ map: plasterTex, bumpMap: plasterTex, bumpScale: 0.35, roughness: 0.9, envMapIntensity: 0.4 }),
   glass: new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xff9d2e, emissiveIntensity: 0.9, roughness: 0.3 }),
   trunk: new THREE.MeshStandardMaterial({ map: woodTex, color: 0x8a6a4a, roughness: 1 }),
-  pine: new THREE.MeshStandardMaterial({ color: 0x2e5d33, roughness: 0.95, flatShading: true }),
-  leaf: new THREE.MeshStandardMaterial({ color: 0x4a7d35, roughness: 0.95, flatShading: true }),
+  pine: new THREE.MeshStandardMaterial({ color: 0x2a5c30, roughness: 0.95, flatShading: true, envMapIntensity: 0.35 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x477c31, roughness: 0.95, flatShading: true, envMapIntensity: 0.35 }),
   rock: new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xb8bcc0, roughness: 1, flatShading: true }),
 };
 const colliders = []; // {x,z,r}
@@ -127,11 +133,11 @@ const shadowed = m => { m.castShadow = true; m.receiveShadow = true; return m; }
 
 /* ---------------- terrain + water ---------------- */
 {
-  const SIZE = 240, SEG = 160;
+  const SIZE = 240, SEG = 210;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, colors = [];
-  const cGrass = new THREE.Color(0x5d8f3e), cDry = new THREE.Color(0x9aa653), cDirt = new THREE.Color(0x8a6b48),
+  const cGrass = new THREE.Color(0x4e8438), cDry = new THREE.Color(0x93a04e), cDirt = new THREE.Color(0x8a6b48),
         cRock = new THREE.Color(0x7e8288), cSand = new THREE.Color(0xd9c28d), cSnow = new THREE.Color(0xf4f8fb), tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = terrainHeight(x, z);
@@ -152,7 +158,7 @@ const shadowed = m => { m.castShadow = true; m.receiveShadow = true; return m; }
 
   const water = new THREE.Mesh(
     new THREE.CircleGeometry(30, 48),
-    new THREE.MeshPhysicalMaterial({ color: 0x2e7fb8, transparent: true, opacity: 0.78, roughness: 0.12, metalness: 0.05 })
+    new THREE.MeshPhysicalMaterial({ color: 0x256f9e, transparent: true, opacity: 0.82, roughness: 0.08, metalness: 0.05, bumpMap: (() => { const t = groundTex.clone(); t.repeat.set(14, 14); t.needsUpdate = true; return t; })(), bumpScale: 0.35, envMapIntensity: 1.1 })
   );
   water.rotation.x = -Math.PI / 2; water.position.set(42, WATER_Y, -36); water.receiveShadow = true;
   water.name = 'water'; scene.add(water);
@@ -171,19 +177,33 @@ function scatter(count, accept) {
   const dummy = new THREE.Object3D();
   const treeSpots = scatter(240, (x, z, h) => h > 0.3 && h < 8 && Math.hypot(x, z) > 21 && Math.hypot(x - 42, z + 36) > 17);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.38, 2.6, 7), MAT.trunk, treeSpots.length);
-  const pines = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 5.6, 8), MAT.pine, treeSpots.length);
-  const canopies = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 1), MAT.leaf, treeSpots.length);
+  const pineTiers = [0, 1, 2].map(i => new THREE.InstancedMesh(
+    new THREE.ConeGeometry(2.05 - i * 0.55, 3.1, 9), MAT.pine, treeSpots.length));
+  const canopies = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.55, 1), MAT.leaf, treeSpots.length * 3);
   let pineCount = 0, leafCount = 0;
   treeSpots.forEach(([x, h, z], i) => {
     const s = rr(0.8, 1.55);
     dummy.position.set(x, h + 1.3 * s, z); dummy.scale.setScalar(s); dummy.rotation.set(0, rand() * 6.28, 0);
     dummy.updateMatrix(); trunks.setMatrixAt(i, dummy.matrix);
-    if (rand() < 0.62) { dummy.position.y = h + (2.6 + 2.6) * s; dummy.updateMatrix(); pines.setMatrixAt(pineCount++, dummy.matrix); }
-    else { dummy.position.y = h + 4.1 * s; dummy.scale.set(s, s * rr(0.85, 1.1), s); dummy.updateMatrix(); canopies.setMatrixAt(leafCount++, dummy.matrix); }
+    if (rand() < 0.62) {
+      pineTiers.forEach((tier, ti) => {
+        dummy.position.set(x, h + (3.4 + ti * 1.55) * s, z);
+        dummy.scale.setScalar(s); dummy.rotation.set(0, rand() * 6.28, 0);
+        dummy.updateMatrix(); tier.setMatrixAt(pineCount, dummy.matrix);
+      });
+      pineCount++;
+    } else {
+      for (let k = 0; k < 3; k++) {
+        dummy.position.set(x + (k ? rr(-1.1, 1.1) * s : 0), h + (4.15 + (k ? rr(-0.5, 0.55) : 0.35)) * s, z + (k ? rr(-1.1, 1.1) * s : 0));
+        dummy.scale.set(s * rr(0.75, 1.05), s * rr(0.7, 0.95), s * rr(0.75, 1.05));
+        dummy.rotation.set(rand(), rand() * 6.28, rand());
+        dummy.updateMatrix(); canopies.setMatrixAt(leafCount++, dummy.matrix);
+      }
+    }
     if (Math.hypot(x, z) < 70) colliders.push({ x, z, r: 0.55 * s });
   });
-  pines.count = pineCount; canopies.count = leafCount;
-  [trunks, pines, canopies].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+  pineTiers.forEach(t => t.count = pineCount); canopies.count = leafCount;
+  [trunks, ...pineTiers, canopies].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
 
   const rockSpots = scatter(130, (x, z, h) => h > -0.4 && Math.hypot(x, z) > 18);
   const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), MAT.rock, rockSpots.length);
@@ -216,6 +236,24 @@ function scatter(count, accept) {
     flowers.setColorAt(i, palette[(rand() * palette.length) | 0]);
   });
   scene.add(flowers);
+
+  const bushSpots = scatter(170, (x, z, h) => h > 0.2 && h < 6.5 && Math.hypot(x, z) > 12);
+  const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.75, 1),
+    new THREE.MeshStandardMaterial({ color: 0x3f7031, roughness: 0.95, flatShading: true, envMapIntensity: 0.35 }), bushSpots.length);
+  bushSpots.forEach(([x, h, z], i) => {
+    dummy.position.set(x, h + 0.42, z); dummy.scale.set(rr(0.8, 1.7), rr(0.6, 1.05), rr(0.8, 1.7));
+    dummy.rotation.set(0, rand() * 6.28, 0); dummy.updateMatrix(); bushes.setMatrixAt(i, dummy.matrix);
+  });
+  bushes.castShadow = bushes.receiveShadow = true; scene.add(bushes);
+
+  const reedSpots = scatter(220, (x, z, h) => h > -0.9 && h < 0.35 && Math.hypot(x - 42, z + 36) < 24);
+  const reeds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.05, 1.5, 5),
+    new THREE.MeshStandardMaterial({ color: 0x5d8a45, roughness: 1 }), reedSpots.length);
+  reedSpots.forEach(([x, h, z], i) => {
+    dummy.position.set(x, Math.max(h, WATER_Y) + 0.62, z); dummy.scale.setScalar(rr(0.75, 1.45));
+    dummy.rotation.set(rr(-0.14, 0.14), 0, rr(-0.14, 0.14)); dummy.updateMatrix(); reeds.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(reeds);
 }
 
 /* ---------------- village: houses, well, stalls, lanterns ---------------- */
@@ -313,6 +351,21 @@ house(-24, -20, 0.8, 1, 0xd8e2ee); house(26, 18, -0.7, 0.95);
   }
 }
 
+/* distant mountain ring */
+{
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6d7683, roughness: 1, flatShading: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f7fc, roughness: 0.65, flatShading: true });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + rr(-0.08, 0.08), d = rr(138, 175), hgt = rr(30, 58), rad = rr(20, 34);
+    const mtn = new THREE.Mesh(new THREE.ConeGeometry(rad, hgt, 7), rockMat);
+    mtn.position.set(Math.cos(a) * d, hgt / 2 - 4, Math.sin(a) * d);
+    mtn.rotation.y = rand() * 6.28; scene.add(mtn);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.38, hgt * 0.36, 7), snowMat);
+    cap.position.set(mtn.position.x, hgt - 4 - hgt * 0.18, mtn.position.z);
+    cap.rotation.y = mtn.rotation.y; scene.add(cap);
+  }
+}
+
 /* clouds + drifting pollen */
 const clouds = [];
 {
@@ -364,7 +417,7 @@ function wing(side) {
   g.rotation.set(0.15, side * 0.5, side * 0.25);
   return g;
 }
-function humanoid({ skin = 0xe8b48c, tunic = 0x3f6fb5, pants = 0x4a3b2c, hair = 0x3a2618, cloak = null, wings = false }) {
+function humanoid({ skin = 0xe8b48c, tunic = 0x3f6fb5, pants = 0x4a3b2c, hair = 0x3a2618, cloak = null, wings = false, staff = false }) {
   const g = new THREE.Group();
   const m = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82 });
   const torso = shadowed(new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.55, 6, 14), m(tunic)));
@@ -395,6 +448,19 @@ function humanoid({ skin = 0xe8b48c, tunic = 0x3f6fb5, pants = 0x4a3b2c, hair = 
   for (const leg of [legL, legR]) {
     const boot = box(0.2, 0.14, 0.34, m(0x3d2a1a), 0, -0.86, 0.06); leg.add(boot); g.add(leg);
   }
+  if (staff) {
+    const plate = shadowed(new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.42, 6, 14),
+      new THREE.MeshStandardMaterial({ color: 0xb9c4d4, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.1 })));
+    plate.position.set(0, 1.34, 0.1); plate.scale.set(1.02, 1, 0.62); g.add(plate);
+    const scarf = shadowed(new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.09, 10, 20), m(0xc94f6d)));
+    scarf.position.y = 1.78; scarf.rotation.x = Math.PI / 2.25; g.add(scarf);
+    const rod = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.9, 8), MAT.darkWood));
+    rod.position.set(0, -0.55, 0.12); rod.rotation.x = 0.12; armR.add(rod);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshPhysicalMaterial({ color: 0x9a6bff, emissive: 0x7b4dff, emissiveIntensity: 1.5, roughness: 0.15 }));
+    gem.position.set(0, 0.48, 0.24); armR.add(gem);
+    const gemLight = new THREE.PointLight(0x9a6bff, 3.5, 5, 1.8); gemLight.position.copy(gem.position); armR.add(gemLight);
+  }
   let wingL = null, wingR = null;
   if (cloak !== null) {
     const c = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.5, 14, 1, true),
@@ -405,7 +471,7 @@ function humanoid({ skin = 0xe8b48c, tunic = 0x3f6fb5, pants = 0x4a3b2c, hair = 
   return { group: g, armL, armR, legL, legR, head, wingL, wingR };
 }
 
-const player = humanoid({ tunic: 0x37598f, pants: 0x2f3542, hair: 0x20140c, cloak: 0x5b3a8e, wings: true });
+const player = humanoid({ tunic: 0x37598f, pants: 0x2f3542, hair: 0x20140c, cloak: 0x5b3a8e, wings: true, staff: true });
 player.group.add(nameTag('LazyDanger', '#ffe9a8'));
 player.group.position.set(0, terrainHeight(0, 8), 8);
 scene.add(player.group);
@@ -613,6 +679,65 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
+/* ---------------- touch controls (mobile / tablet) ----------------
+   Shown only on coarse-pointer (touch) devices, or after the first touch
+   on hybrid devices. PC/laptop with mouse+keyboard never sees them. */
+const touch = { x: 0, y: 0, active: false, sprint: false, jump: false };
+{
+  const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && innerWidth < 1024;
+  if (coarse) document.body.classList.add('touch');
+  addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+  if (coarse) {
+    document.querySelector('#start .keys').textContent =
+      'Left joystick to move · Drag right side to look · CAST / JUMP / TALK buttons · Tap an element below';
+    $('loadMsg').textContent = 'World ready — sound starts when you enter. Best in landscape 📱';
+  }
+  const base = $('joyBase'), knob = $('joyKnob');
+  let joyId = null;
+  const setKnob = (dx, dy) => knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  const joyMove = e => {
+    const r = base.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const len = Math.hypot(dx, dy), max = r.width / 2 - 8;
+    if (len > max) { dx *= max / len; dy *= max / len; }
+    setKnob(dx, dy);
+    touch.x = dx / max; touch.y = dy / max;
+    touch.active = Math.hypot(touch.x, touch.y) > 0.14;
+  };
+  base.addEventListener('pointerdown', e => { joyId = e.pointerId; base.setPointerCapture(joyId); joyMove(e); e.preventDefault(); });
+  base.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+  const joyEnd = e => {
+    if (e.pointerId !== joyId) return;
+    joyId = null; touch.x = touch.y = 0; touch.active = false; setKnob(0, 0);
+  };
+  base.addEventListener('pointerup', joyEnd);
+  base.addEventListener('pointercancel', joyEnd);
+
+  const bindBtn = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(e); });
+  bindBtn('btnCast', () => cast());
+  bindBtn('btnJump', () => touch.jump = true);
+  bindBtn('btnTalk', () => interact());
+  bindBtn('btnSprint', () => { touch.sprint = !touch.sprint; $('btnSprint').classList.toggle('on', touch.sprint); });
+  $('prompt').addEventListener('click', () => interact());
+
+  // Pinch to zoom (two fingers on the game view).
+  const pointers = new Map(); let pinchDist = 0;
+  renderer.domElement.addEventListener('pointerdown', e => pointers.set(e.pointerId, [e.clientX, e.clientY]));
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist) state.dist = clamp(state.dist - (d - pinchDist) * 0.03, 5, 17);
+      pinchDist = d; dragMoved = 999; // a pinch is not a tap-to-cast
+    }
+  });
+  const clearPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchDist = 0; };
+  renderer.domElement.addEventListener('pointerup', clearPointer);
+  renderer.domElement.addEventListener('pointercancel', clearPointer);
+}
+
 /* ---------------- casting + particles ---------------- */
 const projectiles = [], bursts = [];
 let castAnim = 0;
@@ -776,10 +901,17 @@ function animate() {
     if (keys.KeyS || keys.ArrowDown) move.sub(fwd);
     if (keys.KeyD || keys.ArrowRight) move.add(right);
     if (keys.KeyA || keys.ArrowLeft) move.sub(right);
-    const sprinting = (keys.ShiftLeft || keys.ShiftRight) && state.stamina > 1 && move.lengthSq() > 0;
+    let joyMag = 0;
+    if (touch.active) {
+      joyMag = Math.min(Math.hypot(touch.x, touch.y), 1);
+      move.addScaledVector(fwd, -touch.y).addScaledVector(right, touch.x);
+    }
+    const sprinting = ((keys.ShiftLeft || keys.ShiftRight) || touch.sprint || joyMag > 0.93)
+      && state.stamina > 1 && move.lengthSq() > 0;
     if (move.lengthSq() > 0) {
       move.normalize();
-      speedNow = sprinting ? 10.5 : 6.2;
+      speedNow = (sprinting ? 10.5 : 6.2) * (joyMag && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD
+        ? Math.max(joyMag, 0.35) : 1);
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 16);
       pos.addScaledVector(move, speedNow * dt);
       const targetRot = Math.atan2(move.x, move.z);
@@ -794,7 +926,8 @@ function animate() {
         AudioSys.step(Math.hypot(pos.x, pos.z) < 15 ? 'stone' : 'grass');
       }
     }
-    if ((keys.Space) && state.grounded) { state.velY = 8.6; state.grounded = false; }
+    if ((keys.Space || touch.jump) && state.grounded) { state.velY = 8.6; state.grounded = false; }
+    touch.jump = false;
   }
   // gravity + ground (terrain or shallow water)
   const groundY = Math.max(terrainHeight(pos.x, pos.z), WATER_Y - 0.25);
@@ -938,7 +1071,8 @@ function animate() {
   /* --- ambient life --- */
   for (const c of clouds) { c.position.x += dt * 1.1; if (c.position.x > 240) c.position.x = -240; }
   const water = scene.getObjectByName('water');
-  if (water) water.position.y = WATER_Y + Math.sin(elapsed * 0.9) * 0.045;
+  if (water) { water.position.y = WATER_Y + Math.sin(elapsed * 0.9) * 0.045;
+    water.material.bumpMap.offset.set(elapsed * 0.008, elapsed * 0.005); }
   const pollen = scene.getObjectByName('pollen');
   if (pollen) { pollen.rotation.y = elapsed * 0.012; pollen.position.y = Math.sin(elapsed * 0.5) * 0.35; }
 
