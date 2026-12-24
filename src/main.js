@@ -476,6 +476,45 @@ player.group.add(nameTag('LazyDanger', '#ffe9a8'));
 player.group.position.set(0, terrainHeight(0, 8), 8);
 scene.add(player.group);
 
+/* Main character: the user-provided Mythical Warrior GLB, used exactly as
+   authored (same mesh, same PBR colours — nothing recoloured or reshaped).
+   It is an unrigged A-pose mesh, so locomotion is sold with body lean, bob
+   and sway on the wrapper; a rigged/Mixamo version would enable real
+   walk/run cycles. The procedural hero stays as an instant fallback until
+   the model loads (and if it ever fails). The .glb is also shipped as
+   base64 text because the GitHub connector cannot upload binary files. */
+let warrior = null;
+{
+  const applyWarrior = gltf => {
+    warrior = new THREE.Group();
+    const model = gltf.scene;
+    model.scale.setScalar(1.04); // 1.95 m authored height, feet at y=0, +Z front
+    model.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = true;
+        if (o.material) o.material.envMapIntensity = 0.75;
+      }
+    });
+    warrior.add(model);
+    for (const child of [...player.group.children])
+      if (!child.isSprite) child.visible = false; // keep only the LazyDanger name tag
+    player.group.add(warrior);
+    toast('⚔️ Mythical Warrior ready, LazyDanger!', 2600);
+  };
+  const loader = new GLTFLoader();
+  fetch('assets/models/Mythical_Warrior_Web.glb.b64.txt')
+    .then(r => { if (!r.ok) throw new Error('no b64'); return r.text(); })
+    .then(b64 => {
+      const bin = atob(b64.trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      loader.parse(bytes.buffer, '', applyWarrior,
+        () => loader.load('assets/models/Mythical_Warrior_Web.glb', applyWarrior));
+    })
+    .catch(() => loader.load('assets/models/Mythical_Warrior_Web.glb', applyWarrior,
+      undefined, () => console.warn('Warrior model not found; using procedural hero.')));
+}
+
 /* ---------------- NPCs + dialogue ---------------- */
 const npcs = [
   { name: 'Mira the Herbalist', pos: [-4.2, 6.2], colors: { tunic: 0x4d8a4a, hair: 0x6b3a1e, skin: 0xf0c09a },
@@ -602,6 +641,7 @@ const AudioSys = {
 const state = {
   started: false, hp: 100, maxHp: 100, stamina: 100, xp: 0, level: 1,
   element: 2, crystalsLeft: 6, slimesDefeated: 0, castCooldown: 0, hurtCooldown: 0,
+  posture: 0, // 0 stand, 1 crouch, 2 prone
   yaw: Math.PI, pitch: 0.32, dist: 10.5, velY: 0, grounded: true, walkPhase: 0, stepTimer: 0,
 };
 const $ = id => document.getElementById(id);
@@ -648,6 +688,13 @@ function gainXP(n) {
 }
 updateHUD();
 
+/* ---------------- posture (stand / crouch / prone) ---------------- */
+function setPosture(n) {
+  state.posture = state.posture === n ? 0 : n;
+  $('btnCrouch')?.classList.toggle('on', state.posture === 1);
+  $('btnProne')?.classList.toggle('on', state.posture === 2);
+}
+
 /* ---------------- input ---------------- */
 const keys = {};
 let dragging = false, dragMoved = 0, lastPX = 0, lastPY = 0;
@@ -656,6 +703,8 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 6) selectElement(n - 1); }
   if (e.code === 'KeyF') cast();
   if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyC') setPosture(1);
+  if (e.code === 'KeyX') setPosture(2);
   if (e.code === 'KeyM') { const m = $('mute'); m.checked = !m.checked; AudioSys.applyVolumes(); toast(m.checked ? '🔇 Muted' : '🔊 Sound on', 1400); }
   if (e.code === 'Escape') closeDialogue();
   if (e.code === 'Space') e.preventDefault();
@@ -689,7 +738,7 @@ const touch = { x: 0, y: 0, active: false, sprint: false, jump: false };
   addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
   if (coarse) {
     document.querySelector('#start .keys').textContent =
-      'Left joystick to move · Drag right side to look · CAST / JUMP / TALK buttons · Tap an element below';
+      'Landscape: left joystick to move · Drag to look · ATTACK / JUMP / CROUCH / PRONE buttons · Tap an element below';
     $('loadMsg').textContent = 'World ready — sound starts when you enter. Best in landscape 📱';
   }
   const base = $('joyBase'), knob = $('joyKnob');
@@ -717,6 +766,9 @@ const touch = { x: 0, y: 0, active: false, sprint: false, jump: false };
   bindBtn('btnCast', () => cast());
   bindBtn('btnJump', () => touch.jump = true);
   bindBtn('btnTalk', () => interact());
+  bindBtn('btnCrouch', () => setPosture(1));
+  bindBtn('btnProne', () => setPosture(2));
+  $('playPortrait').addEventListener('click', () => document.body.classList.remove('playing'));
   bindBtn('btnSprint', () => { touch.sprint = !touch.sprint; $('btnSprint').classList.toggle('on', touch.sprint); });
   $('prompt').addEventListener('click', () => interact());
 
@@ -840,6 +892,13 @@ $('quality').addEventListener('change', e => {
 $('play').onclick = () => {
   state.started = true;
   $('start').style.display = 'none';
+  document.body.classList.add('playing');
+  if (document.body.classList.contains('touch')) {
+    // PUBG-style landscape: fullscreen + orientation lock where allowed.
+    document.documentElement.requestFullscreen?.()
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch(() => { /* rotate hint covers browsers that refuse */ });
+  }
   AudioSys.init();
   toast('🌿 Welcome to the Vale, LazyDanger! Talk to Mira nearby (E).', 4500);
 };
@@ -906,12 +965,12 @@ function animate() {
       joyMag = Math.min(Math.hypot(touch.x, touch.y), 1);
       move.addScaledVector(fwd, -touch.y).addScaledVector(right, touch.x);
     }
-    const sprinting = ((keys.ShiftLeft || keys.ShiftRight) || touch.sprint || joyMag > 0.93)
+    const sprinting = state.posture === 0 && ((keys.ShiftLeft || keys.ShiftRight) || touch.sprint || joyMag > 0.93)
       && state.stamina > 1 && move.lengthSq() > 0;
     if (move.lengthSq() > 0) {
       move.normalize();
-      speedNow = (sprinting ? 10.5 : 6.2) * (joyMag && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD
-        ? Math.max(joyMag, 0.35) : 1);
+      speedNow = (sprinting ? 10.5 : 6.2) * (state.posture === 1 ? 0.55 : state.posture === 2 ? 0.3 : 1)
+        * (joyMag && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD ? Math.max(joyMag, 0.35) : 1);
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 16);
       pos.addScaledVector(move, speedNow * dt);
       const targetRot = Math.atan2(move.x, move.z);
@@ -926,7 +985,10 @@ function animate() {
         AudioSys.step(Math.hypot(pos.x, pos.z) < 15 ? 'stone' : 'grass');
       }
     }
-    if ((keys.Space || touch.jump) && state.grounded) { state.velY = 8.6; state.grounded = false; }
+    if ((keys.Space || touch.jump) && state.grounded) {
+      if (state.posture !== 0) setPosture(0); // jump button stands you up first
+      else { state.velY = 8.6; state.grounded = false; }
+    }
     touch.jump = false;
   }
   // gravity + ground (terrain or shallow water)
@@ -961,9 +1023,20 @@ function animate() {
   const flap = Math.sin(elapsed * (state.grounded ? 2.2 : 9)) * (state.grounded ? 0.1 : 0.42);
   if (player.wingL) { player.wingL.rotation.z = -0.25 - flap; player.wingR.rotation.z = 0.25 + flap; }
   player.group.position.y += state.grounded ? Math.abs(Math.sin(state.walkPhase)) * (speedNow > 0 ? 0.07 : 0.015) : 0;
+  if (warrior) {
+    const targetTilt = state.posture === 2 ? 1.32 : state.posture === 1 ? 0.42
+      : speedNow > 0 ? 0.1 + speedNow * 0.012 : Math.sin(elapsed * 1.8) * 0.015;
+    warrior.rotation.x = lerp(warrior.rotation.x, targetTilt - castAnim * 0.35, Math.min(1, dt * 9));
+    warrior.rotation.z = speedNow > 0 && state.posture === 0
+      ? Math.sin(state.walkPhase) * 0.045 : lerp(warrior.rotation.z, 0, Math.min(1, dt * 8));
+    warrior.position.y = lerp(warrior.position.y,
+      state.posture === 2 ? 0.32 : state.posture === 1 ? -0.52 : 0, Math.min(1, dt * 9));
+    const squash = state.posture === 1 ? 0.78 : 1;
+    warrior.scale.y = lerp(warrior.scale.y, squash, Math.min(1, dt * 9));
+  }
 
   /* --- camera follow (terrain-aware) --- */
-  const camTarget = pos.clone().add(new THREE.Vector3(0, 2.1, 0));
+  const camTarget = pos.clone().add(new THREE.Vector3(0, state.posture === 2 ? 0.9 : state.posture === 1 ? 1.45 : 2.1, 0));
   const camPos = camTarget.clone().add(new THREE.Vector3(
     Math.sin(state.yaw) * Math.cos(state.pitch),
     Math.sin(state.pitch),
