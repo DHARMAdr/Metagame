@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Metagame — LazyDanger's Elemental Vale</title>
 <meta name="description" content="A realistic-styled 3D elemental action-RPG in the browser. Explore the vale, talk to villagers, and master six elements.">
 <style>
-  *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;background:#0b1622;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;color:#fff}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent} html,body{margin:0;height:100%;overflow:hidden;background:#0b1622;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
   #game{position:fixed;inset:0} canvas{display:block}
   .panel{background:rgba(10,18,28,.62);border:1px solid rgba(255,255,255,.18);border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
   #hud{position:fixed;left:18px;top:18px;padding:12px 14px;width:270px;z-index:5}
@@ -35,7 +35,24 @@
   #start h2{margin:4px 0 14px;color:#bfe3ff;font-weight:600}#start p{line-height:1.65;color:#e8f3ff}
   #play{font-size:18px;font-weight:800;padding:14px 30px;border:0;border-radius:99px;background:linear-gradient(135deg,#ffb340,#ff6b4a);color:#221005;cursor:pointer;box-shadow:0 12px 30px rgba(0,0,0,.4)}
   #play:hover{filter:brightness(1.08)} .keys{font-size:13px;opacity:.9}
-  @media(max-width:760px){#help{display:none}#hud{width:205px}#quest{display:none}.slot{width:50px;height:56px}.slot b{font-size:19px}#minimapWrap{transform:scale(.78);transform-origin:top right}}
+  /* Touch controls: hidden on PC, shown on touch devices (JS adds .touch) */
+  #touchUI{display:none}
+  body.touch #touchUI{display:block}
+  body.touch #help{display:none}
+  #joyBase{position:fixed;left:22px;bottom:108px;width:132px;height:132px;border-radius:50%;z-index:10;background:rgba(10,18,28,.4);border:2px solid rgba(255,255,255,.35);backdrop-filter:blur(6px);touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 35% 30%,#ffffff,#9fc6e8 70%);box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none}
+  #joyBase span{position:absolute;inset:auto 0 -24px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.14em;text-shadow:0 1px 3px #000}
+  .tbtn{position:fixed;z-index:10;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(10,18,28,.55);color:#fff;font-weight:800;backdrop-filter:blur(6px);touch-action:none;display:grid;place-items:center;text-align:center;line-height:1.1}
+  .tbtn:active{transform:scale(.93);background:rgba(255,180,80,.65)}
+  #btnCast{right:24px;bottom:118px;width:92px;height:92px;font-size:15px;background:radial-gradient(circle at 35% 30%,rgba(255,190,90,.85),rgba(220,90,40,.75))}
+  #btnJump{right:130px;bottom:96px;width:68px;height:68px;font-size:12px}
+  #btnTalk{right:36px;bottom:226px;width:64px;height:64px;font-size:12px}
+  #btnSprint{right:118px;bottom:182px;width:60px;height:60px;font-size:11px}
+  #btnSprint.on{background:rgba(80,200,120,.75);border-color:#fff}
+  body.touch #settingsBtn{bottom:auto;top:196px;right:14px;padding:8px 11px}
+  body.touch #settings{bottom:auto;top:244px;right:14px}
+  body.touch #prompt{bottom:252px;cursor:pointer}
+  @media(max-width:760px){#help{display:none}#hud{width:190px;left:10px;top:10px;padding:9px 11px}#quest{display:none}.slot{width:47px;height:54px;font-size:10px}.slot b{font-size:18px}#hotbar{gap:5px;padding:7px;bottom:10px;max-width:96vw}#minimapWrap{transform:scale(.68);transform-origin:top right;right:8px;top:8px}#start .card{padding:22px}}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -60,6 +77,14 @@
 
 <nav id="hotbar" class="panel" aria-label="Elemental hotbar"></nav>
 <div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>M</b> mute</div>
+
+<div id="touchUI" aria-label="Touch controls">
+  <div id="joyBase"><div id="joyKnob"></div><span>MOVE</span></div>
+  <button class="tbtn" id="btnCast">✨<br>CAST</button>
+  <button class="tbtn" id="btnJump">⬆<br>JUMP</button>
+  <button class="tbtn" id="btnTalk">💬<br>TALK</button>
+  <button class="tbtn" id="btnSprint">⚡<br>RUN</button>
+</div>
 
 <button id="settingsBtn" class="panel">⚙ Settings</button>
 <section id="settings" class="panel">
