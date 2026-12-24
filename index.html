@@ -84,7 +84,7 @@
 <section id="dialogue" class="panel"><h3 id="dlgName"></h3><p id="dlgText"></p><small>Press E to continue · Esc to close</small></section>
 
 <nav id="hotbar" class="panel" aria-label="Elemental hotbar"></nav>
-<div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>C</b> crouch · <b>X</b> prone · <b>M</b> mute</div>
+<div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Gamepad</b> supported 🎮<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>C</b> crouch · <b>X</b> prone · <b>M</b> mute</div>
 
 <div id="touchUI" aria-label="Touch controls">
   <div id="joyBase"><div id="joyKnob"></div><span>MOVE</span></div>
@@ -107,8 +107,9 @@
 <section id="settings" class="panel">
   <b>Settings</b>
   <label>Quality</label>
-  <select id="quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+  <select id="quality"><option value="auto" selected>Auto (recommended)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
   <label><input type="checkbox" id="mute" style="width:auto"> Mute all audio</label>
+  <label>Camera sensitivity</label><input type="range" id="sensitivity" min="0.4" max="2" step="0.05" value="1">
   <label>Master</label><input type="range" id="volMaster" min="0" max="1" step="0.01" value="0.9">
   <label>Music</label><input type="range" id="volMusic" min="0" max="1" step="0.01" value="0.45">
   <label>SFX / Ambience</label><input type="range" id="volSfx" min="0" max="1" step="0.01" value="0.8">
