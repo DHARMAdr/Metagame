@@ -44,11 +44,19 @@
   #joyBase span{position:absolute;inset:auto 0 -24px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.14em;text-shadow:0 1px 3px #000}
   .tbtn{position:fixed;z-index:10;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(10,18,28,.55);color:#fff;font-weight:800;backdrop-filter:blur(6px);touch-action:none;display:grid;place-items:center;text-align:center;line-height:1.1}
   .tbtn:active{transform:scale(.93);background:rgba(255,180,80,.65)}
-  #btnCast{right:24px;bottom:118px;width:92px;height:92px;font-size:15px;background:radial-gradient(circle at 35% 30%,rgba(255,190,90,.85),rgba(220,90,40,.75))}
-  #btnJump{right:130px;bottom:96px;width:68px;height:68px;font-size:12px}
-  #btnTalk{right:36px;bottom:226px;width:64px;height:64px;font-size:12px}
-  #btnSprint{right:118px;bottom:182px;width:60px;height:60px;font-size:11px}
-  #btnSprint.on{background:rgba(80,200,120,.75);border-color:#fff}
+  #btnCast{right:26px;bottom:104px;width:104px;height:104px;font-size:16px;background:radial-gradient(circle at 35% 30%,rgba(255,190,90,.9),rgba(220,90,40,.8))}
+  #btnJump{right:146px;bottom:92px;width:70px;height:70px;font-size:12px}
+  #btnCrouch{right:150px;bottom:176px;width:64px;height:64px;font-size:11px}
+  #btnProne{right:62px;bottom:224px;width:64px;height:64px;font-size:11px}
+  #btnTalk{right:150px;bottom:254px;width:56px;height:56px;font-size:11px}
+  #btnSprint{left:170px;bottom:108px;width:62px;height:62px;font-size:11px}
+  .tbtn.on{background:rgba(80,200,120,.8);border-color:#fff}
+  #rotateHint{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(3,8,15,.92);text-align:center;padding:24px}
+  #rotateHint .card{padding:28px;max-width:420px}
+  #rotateHint .phone{font-size:64px;display:inline-block;animation:tilt 1.6s ease-in-out infinite}
+  @keyframes tilt{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
+  #rotateHint button{margin-top:14px;padding:11px 22px;border:0;border-radius:99px;font-weight:800;background:linear-gradient(135deg,#ffb340,#ff6b4a);cursor:pointer}
+  @media(orientation:portrait){body.touch.playing #rotateHint{display:grid}}
   body.touch #settingsBtn{bottom:auto;top:196px;right:14px;padding:8px 11px}
   body.touch #settings{bottom:auto;top:244px;right:14px}
   body.touch #prompt{bottom:252px;cursor:pointer}
@@ -76,15 +84,24 @@
 <section id="dialogue" class="panel"><h3 id="dlgName"></h3><p id="dlgText"></p><small>Press E to continue · Esc to close</small></section>
 
 <nav id="hotbar" class="panel" aria-label="Elemental hotbar"></nav>
-<div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>M</b> mute</div>
+<div id="help" class="panel"><b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump<br><b>Drag mouse</b> camera · <b>Wheel</b> zoom · <b>Click / F</b> cast<br><b>1–6</b> element · <b>E</b> talk · <b>C</b> crouch · <b>X</b> prone · <b>M</b> mute</div>
 
 <div id="touchUI" aria-label="Touch controls">
   <div id="joyBase"><div id="joyKnob"></div><span>MOVE</span></div>
-  <button class="tbtn" id="btnCast">✨<br>CAST</button>
+  <button class="tbtn" id="btnCast">⚔️<br>ATTACK</button>
   <button class="tbtn" id="btnJump">⬆<br>JUMP</button>
+  <button class="tbtn" id="btnCrouch">🧎<br>CROUCH</button>
+  <button class="tbtn" id="btnProne">🛌<br>PRONE</button>
   <button class="tbtn" id="btnTalk">💬<br>TALK</button>
   <button class="tbtn" id="btnSprint">⚡<br>RUN</button>
 </div>
+
+<div id="rotateHint"><div class="card panel">
+  <div class="phone">📱</div>
+  <h2>Rotate to landscape</h2>
+  <p>Metagame plays best sideways, like PUBG — joystick on the left, attack and jump/crouch/prone on the right.</p>
+  <button id="playPortrait">Play in portrait anyway</button>
+</div></div>
 
 <button id="settingsBtn" class="panel">⚙ Settings</button>
 <section id="settings" class="panel">
