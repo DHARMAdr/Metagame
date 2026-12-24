@@ -1,1 +1,40 @@
-{"assets":[{"enabled":false,"id":"environment.village.house_01","license":"REPLACE_WITH_VERIFIED_LICENSE","path":"assets/models/house_01.glb","position":[-18,0.4,-14],"scale":1.0,"tags":["building","village"],"type":"model"},{"enabled":false,"id":"characters.player","license":"REPLACE_WITH_VERIFIED_LICENSE","path":"assets/models/player.glb","position":[3,0.3,12],"scale":1.0,"tags":["character"],"type":"model"}],"comment":"Optional licensed .glb models. Set enabled:true after placing the file. See docs/ASSETS.md. Record the real license for every asset you add."}
+{
+  "assets": [
+    {
+      "enabled": false,
+      "id": "environment.village.house_01",
+      "license": "REPLACE_WITH_VERIFIED_LICENSE",
+      "path": "assets/models/house_01.glb",
+      "position": [
+        -18,
+        0.4,
+        -14
+      ],
+      "scale": 1.0,
+      "tags": [
+        "building",
+        "village"
+      ],
+      "type": "model"
+    },
+    {
+      "id": "characters.player.mythical_warrior",
+      "path": "assets/models/Mythical_Warrior_Web.glb",
+      "type": "model",
+      "enabled": true,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1.04,
+      "license": "User-provided model (Mythical Warrior Web LOD, 21,799 tris, 2K PBR); shipped also as .glb.b64.txt because the GitHub connector cannot upload binary",
+      "tags": [
+        "character",
+        "player",
+        "warrior"
+      ]
+    }
+  ],
+  "comment": "Optional licensed .glb models. Set enabled:true after placing the file. See docs/ASSETS.md. Record the real license for every asset you add."
+}
